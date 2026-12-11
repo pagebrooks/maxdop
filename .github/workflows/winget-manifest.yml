@@ -47,13 +47,28 @@ jobs:
           }
           winget --version
 
+      # Lets through the one warning a winget older than the manifest schema raises, and nothing
+      # else. See the same step in release.yml for why.
       - name: Validate the manifests
         shell: pwsh
         run: |
-          winget validate --manifest packaging\winget
-          if ($LASTEXITCODE -ne 0) { throw "winget validate failed" }
+          $out = winget validate --manifest packaging\winget 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $out
+
+          if ($code -eq -1978335192) {
+            $other = $out -split "`r?`n" | Where-Object {
+              $_ -match 'Manifest Warning:' -and
+              $_ -notmatch 'schema header URL does not match the expected pattern'
+            }
+            if ($other) { throw "winget validate warned about more than the schema header:`n$($other -join "`n")" }
+            Write-Host "::warning::winget $(winget --version) does not know this manifest schema; validated otherwise"
+          } elseif ($code -ne 0) {
+            throw "winget validate failed with $code"
+          }
 
       - name: Install from the local manifests
+        id: install
         shell: pwsh
         run: |
           # Off by default, because installing from a manifest bypasses the signed repository.
@@ -112,10 +127,12 @@ jobs:
           Write-Host "formatted: $out"
 
       - name: Uninstall cleanly
-        if: always()
+        if: ${{ always() && steps.install.outcome != 'skipped' && steps.install.outcome != '' }}
         shell: pwsh
         run: |
-          # `if: always()` so a failure above still exercises this. An uninstall that leaves the shim
+          # Whenever the install ran, even if it or the checks after it failed, so a failure above
+          # still exercises this. Not when the install was skipped: with LocalManifestFiles never
+          # enabled, uninstall prints its usage text and adds a second red step for one problem. An uninstall that leaves the shim
           # behind is a defect in the manifest too, and this is the only place it would show up.
           # --accept-source-agreements for the same reason the install needs it: winget refuses to
           # touch a machine whose msstore source agreement has not been accepted, and answers with
