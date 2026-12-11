@@ -29,7 +29,7 @@ pipeline build cannot drift.
 | `tools/coverage-summary.py` | Merges the per-project Cobertura reports and lists unexecuted lines in the safety gates |
 | `tools/mutation-summary.py` | Reads a Stryker report and lists the mutants no test objected to |
 | `packaging/` | Manifests submitted to Scoop, WinGet, Homebrew and mason, plus the PyPI wheel builder |
-| `mise.toml` | Pinned toolchain — `mise install` and you have it |
+| `mise.toml` | Pinned toolchain — `mise install` and you have it (the demo's Neovim is in `demos/nvim/mise.toml`) |
 
 ## Checking the tests, not the code
 
@@ -107,12 +107,15 @@ Both editor demos take their configuration out of `docs/editors.md` at record ti
 keymap from the Lua block, Helix's `languages.toml` from the TOML block — so a recording can only
 show config the documentation actually publishes, and renaming those sections fails the script.
 
-Both editors are pinned in `mise.toml`, and the record scripts consult that pin ahead of `PATH`, so
-`mise install` is the whole setup for either. That is not tidiness. conform's synchronous
-format-on-save calls `vim.wait` with a fractional timeout, and a Neovim strict enough to reject that
-— every 0.12 nightly so far — errors in `BufWritePre` and writes the file **unformatted**. Recording
-against whatever `nvim` happens to be on `PATH` is how the GIF ends up showing a stack trace over a
-buffer nothing happened to: broken, but still a valid GIF, so nothing downstream notices.
+Both editors are pinned, and the record scripts consult that pin ahead of `PATH`, so `mise install`
+is the whole setup for either — run from `demos/nvim` for Neovim. Helix is pinned in the root
+`mise.toml`; Neovim in `demos/nvim/mise.toml`, because mise puts a pinned tool on `PATH` and a
+repo-wide 0.11 would be the `nvim` everyone editing in the checkout gets. The pin is not tidiness.
+conform's synchronous format-on-save calls `vim.wait` with a fractional timeout, and a Neovim strict
+enough to reject that — every 0.12 nightly so far — errors in `BufWritePre` and writes the file
+**unformatted**. Recording against whatever `nvim` happens to be on `PATH` is how the GIF ends up
+showing a stack trace over a buffer nothing happened to: broken, but still a valid GIF, so nothing
+downstream notices.
 
 Environment variables override the pin where that is what you want. `NVIM_BINARY` and `HELIX_BINARY`
 name an editor directly, and `CONFORM_NVIM` points at a conform.nvim checkout so the Neovim recording
