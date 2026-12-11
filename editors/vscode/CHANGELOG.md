@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0
+
+No change to formatting for existing files. A file formatted by 0.1.4 comes out exactly the same.
+
+- New: put `-- maxdop-ignore` on its own line above a statement and Format leaves that statement
+  exactly as you wrote it, while the rest of the file formats as usual. Useful for a hand-aligned
+  `INSERT … VALUES` grid or `CASE` ladder. A reason can follow the name:
+  `-- maxdop-ignore: rate card layout`.
+- Bundles maxdop 0.2.0, which parses with ScriptDom 180.154.0. `ALTER DATABASE … SET
+  AUTOMATIC_TUNING (ADVANCED_INDEX_RECOMMENDATIONS = ON)` now parses and formats instead of being
+  reported as a parse error.
+- The bundled maxdop binary is built with .NET SDK 10.0.405, so the runtime compiled into it is
+  10.0.16, which includes the fixes from the 10.0.15 and 10.0.16 security releases.
+- Build tooling only: `minimatch`, which packaging uses to apply `.vscodeignore`, is overridden past
+  three more security advisories. The extension's own code is unchanged.
+
 ## 0.1.4
 
 No change to formatting. A file formatted by 0.1.3 comes out exactly the same.
