@@ -1,0 +1,16 @@
+# The Neovim the format-on-save recording drives, and only that. Pinned for the
+# same reason the SDK is: a recording made against whatever the recorder happened
+# to have installed is not reproducible, and in Neovim's case not even correct.
+#
+# conform.nvim's synchronous format-on-save calls vim.wait with a fractional
+# timeout. A Neovim strict enough to reject that — every 0.12 nightly so far —
+# errors in BufWritePre and writes the file *unformatted*, so the recording
+# captures a stack trace over an unchanged buffer rather than the demo. That is
+# a broken GIF that still renders, which is the kind that gets committed.
+#
+# Scoped to this directory rather than the repo's mise.toml because mise puts
+# [tools] on PATH: a repo-wide pin hands every `nvim` opened anywhere in the
+# checkout this old version, which breaks configs written for a newer one.
+# render.mjs asks mise from this directory, so the recording still gets it.
+[tools]
+neovim = "0.11.7"

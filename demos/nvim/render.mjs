@@ -123,7 +123,10 @@ requireTool('vhs', 'See https://github.com/charmbracelet/vhs#installation.');
 requireTool('ttyd', 'vhs needs it to drive a real terminal.');
 requireTool('ffmpeg', 'vhs needs it to encode the GIF.');
 /**
- * The binary mise.toml pins, when mise can supply it.
+ * The binary demos/nvim/mise.toml pins, when mise can supply it.
+ *
+ * Asked from this directory, not the repo root: the pin lives here so it reaches
+ * this recording without putting an old Neovim on PATH for the whole checkout.
  *
  * Preferred over PATH because the pin is the whole point. The documented command
  * is a bare `npm run nvim`, so resolving the editor against whatever happens to
@@ -132,7 +135,7 @@ requireTool('ffmpeg', 'vhs needs it to encode the GIF.');
  * when mise is absent, so the script still runs without it.
  */
 function pinned(tool) {
-  const found = spawnSync('mise', ['which', tool], { encoding: 'utf8', cwd: repo });
+  const found = spawnSync('mise', ['which', tool], { encoding: 'utf8', cwd: here });
   return found.status === 0 ? found.stdout.trim() : null;
 }
 
@@ -143,7 +146,7 @@ function pinned(tool) {
  * format-on-save path calls vim.wait with a fractional timeout, and a Neovim
  * strict enough to reject that errors in BufWritePre and writes the file
  * unformatted. Recording against whatever nvim happens to be on PATH is how a GIF
- * ends up showing a formatter that did nothing, which is why mise.toml pins one
+ * ends up showing a formatter that did nothing, which is why demos/nvim/mise.toml pins one
  * and why that pin is consulted before PATH. NVIM_BINARY overrides both.
  */
 function nvimBinary() {
@@ -160,7 +163,7 @@ function nvimBinary() {
     return fromMise;
   }
 
-  requireTool('nvim', 'mise.toml pins one — run "mise install" — or set NVIM_BINARY.');
+  requireTool('nvim', 'demos/nvim/mise.toml pins one — run "mise install" there — or set NVIM_BINARY.');
   return spawnSync('which', ['nvim'], { encoding: 'utf8' }).stdout.trim();
 }
 requireTool('git', 'Needed to fetch conform.nvim.');
