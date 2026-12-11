@@ -789,14 +789,34 @@ jobs:
             echo "$zip $got"
           done
 
+      # Komac 2.16 writes manifest schema 1.12.0, and the winget on windows-latest (v1.11.510 when
+      # v0.2.0 was tagged) knows schemas only up to 1.10.0. It validates the content, then warns that
+      # the `$schema` header comment matches no URL it knows, and returns
+      # APPINSTALLER_CLI_ERROR_MANIFEST_VALIDATION_WARNING (0x8A150028) instead of 0. That warning
+      # is about the client's age, not the manifest, so it alone is let through. Any other warning
+      # still fails the step. Once the image ships a winget that knows 1.12.0, validate returns 0
+      # and this allowance goes unused.
       - name: Validate the manifests
         if: ${{ steps.existing.outputs.skip != 'true' }}
         shell: pwsh
         run: |
-          winget validate --manifest $env:MANIFESTS
-          if ($LASTEXITCODE -ne 0) { throw "winget validate failed" }
+          $out = winget validate --manifest $env:MANIFESTS 2>&1 | Out-String
+          $code = $LASTEXITCODE
+          Write-Host $out
+
+          if ($code -eq -1978335192) {
+            $other = $out -split "`r?`n" | Where-Object {
+              $_ -match 'Manifest Warning:' -and
+              $_ -notmatch 'schema header URL does not match the expected pattern'
+            }
+            if ($other) { throw "winget validate warned about more than the schema header:`n$($other -join "`n")" }
+            Write-Host "::warning::winget $(winget --version) does not know this manifest schema; validated otherwise"
+          } elseif ($code -ne 0) {
+            throw "winget validate failed with $code"
+          }
 
       - name: Install from the generated manifests
+        id: install
         if: ${{ steps.existing.outputs.skip != 'true' }}
         shell: pwsh
         run: |
@@ -828,8 +848,12 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "maxdop exited $LASTEXITCODE" }
           if ($out -notmatch '^SELECT\b') { throw "expected formatted SQL, got: $out" }
 
+      # Only after the install step actually ran, whether it passed or not. A bare always() also ran
+      # this when an earlier step failed and the install was skipped: LocalManifestFiles was never
+      # enabled, so winget printed its usage text and exited nonzero, and the run showed two red
+      # steps for one problem.
       - name: Uninstall cleanly
-        if: ${{ always() && steps.existing.outputs.skip != 'true' && env.MANIFESTS != '' }}
+        if: ${{ always() && steps.install.outcome != 'skipped' && steps.install.outcome != '' }}
         shell: pwsh
         run: |
           # By manifest, not by --id: the package came from a local manifest and is in no source.
