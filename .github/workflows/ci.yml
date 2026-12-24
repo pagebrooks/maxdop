@@ -24,7 +24,14 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS only on pull requests, on the default branch and on manual runs. A push to a branch
+        # with a pull request open starts this workflow twice, once per event, and hosted macOS arm64
+        # runners are scarce enough that a job regularly waits in the queue until GitHub gives up and
+        # cancels it unstarted ("The job was not acquired by Runner of type hosted"), which turns the
+        # run red. Asking for one macOS runner per push instead of two halves that. The cost is that a
+        # branch pushed without a pull request is not tested on macOS until it gets one. The default
+        # branch is named rather than hard-coded for the reason the trigger above has no filter.
+        os: ${{ fromJSON(github.event_name == 'push' && github.ref_name != github.event.repository.default_branch && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "windows-latest", "macos-latest"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: ./.github/actions/dotnet
