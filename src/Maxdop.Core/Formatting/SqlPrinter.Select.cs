@@ -1,3 +1,4 @@
+using Maxdop.Core.Comments;
 using Maxdop.Core.Printing;
 using Maxdop.Core.Syntax;
 using Microsoft.SqlServer.TransactSql.ScriptDom;
@@ -733,10 +734,46 @@ public sealed partial class SqlPrinter
             return Passthrough(derived);
         }
 
+        var closing = derived.Alias is null
+            ? -1
+            : FirstTokenOfType(
+                TSqlTokenType.RightParenthesis,
+                derived.QueryExpression.LastTokenIndex + 1,
+                derived.Alias.FirstTokenIndex - 1);
+
+        if (derived.Alias is not null && closing < 0)
+        {
+            return Passthrough(derived);
+        }
+
+        // A comment written after the query but before the closing parenthesis stays inside it. The
+        // derived table's range runs on to the alias, so the alias is the comment's next sibling and
+        // the attacher gives it to the alias, which printed it after the parenthesis:
+        //
+        //     ) -- a comment
+        //     D
+        //
+        // which is not even a fixed point, since on the next pass the comment has the parenthesis to
+        // its left and belongs to the query again (#66). With `AS` in front of the alias it was stable
+        // but still on the wrong side of the parenthesis. A scalar or IN subquery has no such sibling,
+        // so its comment is already the query's and stays inside.
+        var inside = new List<Comment>();
+        if (derived.Alias is not null)
+        {
+            foreach (var comment in RemainingLeading(derived.Alias))
+            {
+                if (comment.TokenIndex < closing)
+                {
+                    inside.Add(comment);
+                    MarkEmitted(comment);
+                }
+            }
+        }
+
         var parts = new List<Doc>
         {
             Doc.Text("("),
-            Doc.Indent(Doc.Concat(Doc.HardLine, Print(derived.QueryExpression))),
+            Doc.Indent(Doc.Concat(Doc.HardLine, Print(derived.QueryExpression), CommentDocs.AllTrailing(inside))),
             Doc.HardLine,
             Doc.Text(")"),
         };
@@ -752,23 +789,26 @@ public sealed partial class SqlPrinter
             //
             // From after the parenthesis, which the parts above already emitted; the whole gap would
             // print it twice.
-            var closing = FirstTokenOfType(
-                TSqlTokenType.RightParenthesis,
-                derived.QueryExpression.LastTokenIndex + 1,
-                derived.Alias.FirstTokenIndex - 1);
-
-            if (closing < 0)
+            //
+            // An own-line comment after the parenthesis keeps its line. Printed after a plain space it
+            // climbed onto the parenthesis's line, `) -- c`, where on the next pass it had punctuation
+            // to its left and belonged to the query instead. Before an `AS` it is hoisted in front of
+            // the keyword, the way one before ON or AND is, rather than printed after it.
+            // HoistLeadingBefore reads every leading comment of the alias, including the ones kept
+            // inside the parentheses above, so it is only asked when there are none of those.
+            var keywordsFrom = closing + 1;
+            var keywordsTo = derived.Alias.FirstTokenIndex - 1;
+            if (SignificantTextBetween(keywordsFrom, keywordsTo).Length > 0)
             {
-                return Passthrough(derived);
+                var hoisted = inside.Count == 0
+                    ? HoistLeadingBefore(derived.Alias, keywordsFrom, keywordsTo)
+                    : null;
+
+                parts.Add(hoisted is null ? Doc.Text(" ") : Doc.Concat(Doc.HardLine, hoisted));
+                parts.Add(Keywords(keywordsFrom, keywordsTo));
             }
 
-            parts.Add(Doc.Text(" "));
-            if (SignificantTextBetween(closing + 1, derived.Alias.FirstTokenIndex - 1).Length > 0)
-            {
-                parts.Add(Keywords(closing + 1, derived.Alias.FirstTokenIndex - 1));
-                parts.Add(Doc.Text(" "));
-            }
-
+            parts.Add(SeparatorBefore(derived.Alias));
             parts.Add(Print(derived.Alias));
         }
 

@@ -65,13 +65,17 @@ public class CommentPlacementFuzzTests
     /// and six pre-existing <c>OVER</c> sites with the same cause — a comment before a windowed
     /// call's <c>)</c> used to move past it. <b>Worth stating plainly: the ratchet caught a defect
     /// that every other gate passed.</b></para>
-    /// <para>2179 → 2172 when an own-line comment before a <c>THEN</c> started being hoisted in front
+    /// <para>2179 → 2162 when a derived table's comments started keeping their side of its closing
+    /// parenthesis. The table's range runs on to the alias, so an own-line comment before the
+    /// <c>)</c> belonged to the alias and printed after it, and one before an <c>AS</c> printed after
+    /// the keyword.</para>
+    /// <para>2162 → 2155 when an own-line comment before a <c>THEN</c> started being hoisted in front
     /// of it. The attacher gives that comment to the value, so it used to print after the keyword.
     /// The fix was for a different defect: an end-of-line comment after a <c>WHEN</c> condition was
     /// deferred into the value, which this harness cannot reach because it inserts one comment at a
     /// time, and that defect needed two (#64), or a value that breaks (#65).</para>
     /// </remarks>
-    private const int KnownMovedSites = 2172;
+    private const int KnownMovedSites = 2155;
 
     [Fact]
     public void CommentsInsertedAtEveryTokenBoundaryKeepTheirPlace()
