@@ -1802,6 +1802,19 @@ public sealed partial class SqlPrinter
                 continue;
             }
 
+            // A MERGE action clause begins at its search condition, since its own `WHEN … AND` is in
+            // no node's range. With `WHEN MATCHED AND EXISTS (…)` that put the clause's start at the
+            // predicate's `(`, so PrintMerge read the gap in front of the clause as
+            // `WHEN MATCHED AND EXISTS` and the predicate emitted `EXISTS` again: output that no longer
+            // parsed (#63). `AND NOT EXISTS` and `AND x = 1 AND EXISTS` were already right, because
+            // there the leftmost node starts where its own text does.
+            if (node is MergeActionClause { SearchCondition: { } condition }
+                && condition.FirstTokenIndex == node.FirstTokenIndex)
+            {
+                node = condition;
+                continue;
+            }
+
             break;
         }
 
