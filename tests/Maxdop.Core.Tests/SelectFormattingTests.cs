@@ -864,6 +864,106 @@ public class SelectFormattingTests
             Format("select case a when 1 then 'one' else 'other' end from t"));
     }
 
+    // --- comments between a WHEN condition and its THEN --------------------------------
+
+    private static string FormatTwiceAndAssertStable(string sql)
+    {
+        var once = Format(sql);
+        Assert.Equal(once, Format(once));
+        return once;
+    }
+
+    [Fact]
+    public void CommentAfterAWhenConditionKeepsTheThenOnALineOfItsOwn()
+    {
+        // Pulling the THEN up put the comment after the value, where it described the wrong code.
+        Assert.Equal(
+            """
+            SELECT
+                CASE
+                    WHEN t.Kind = 1 -- after condition
+                        THEN 'B'
+                END
+            FROM t
+            """,
+            FormatTwiceAndAssertStable("select case when t.Kind = 1 -- after condition\n then 'B' end from t"));
+    }
+
+    [Theory]
+    [InlineData(
+        "select case when t.Kind = 1 -- after condition\n then 'B' -- after value\n end from t",
+        "WHEN t.Kind = 1 -- after condition")]
+    [InlineData(
+        "select case t.Kind when 1 -- after condition\n then 'B' -- after value\n end from t",
+        "WHEN 1 -- after condition")]
+    public void CommentsAfterBothTheConditionAndTheValueAreBothKept(string sql, string whenLine)
+    {
+        // Both comments were deferred to the same line end, so the second `--` landed inside the
+        // first and the comment gate refused the file (#64).
+        var formatted = FormatTwiceAndAssertStable(sql);
+
+        Assert.Contains(whenLine + "\n", formatted, StringComparison.Ordinal);
+        Assert.Contains("THEN 'B' -- after value\n", formatted, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CommentAfterAWhenConditionStaysPutWhenTheValueBreaks()
+    {
+        // The comment was deferred into the value's opening parenthesis, and on the next pass it
+        // belonged to the subquery and moved onto a line of its own (#65).
+        Assert.Equal(
+            """
+            SELECT
+                CASE
+                    WHEN t.Kind = 1 -- a comment
+                        THEN (
+                            SELECT COUNT(*)
+                            FROM dbo.SomeRatherLongTableName AS o
+                            WHERE o.ThingId = t.Id AND o.AnotherLongColumnName = 1
+                        )
+                END
+            FROM t
+            """,
+            FormatTwiceAndAssertStable("""
+                select case
+                        when t.Kind = 1 -- a comment
+                            then (
+                                select COUNT(*)
+                                from dbo.SomeRatherLongTableName as o
+                                where o.ThingId = t.Id
+                                    and o.AnotherLongColumnName = 1
+                                )
+                        end
+                from t
+                """));
+    }
+
+    [Fact]
+    public void OwnLineCommentBeforeAThenStaysBeforeIt()
+    {
+        // The attacher gives this comment to the value, which printed it after the THEN. It is
+        // hoisted in front of the keyword instead, the way an own-line comment before ON or AND is.
+        Assert.Equal(
+            """
+            SELECT
+                CASE
+                    WHEN t.Kind = 1 -- after condition
+                        -- before then
+                        THEN 'B'
+                END
+            FROM t
+            """,
+            FormatTwiceAndAssertStable("select case when t.Kind = 1 -- after condition\n -- before then\n then 'B' end from t"));
+    }
+
+    [Fact]
+    public void InlineBlockCommentBeforeAThenDoesNotBreakTheLine()
+    {
+        Assert.Equal(
+            "SELECT CASE WHEN t.Kind = 1 /* inline */ THEN 'B' END FROM t",
+            FormatTwiceAndAssertStable("select case when t.Kind = 1 /* inline */ then 'B' end from t"));
+    }
+
     [Fact]
     public void ScalarSubqueryInSelectListFormats()
     {

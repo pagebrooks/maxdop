@@ -1511,13 +1511,47 @@ public sealed partial class SqlPrinter
             return Passthrough(clause);
         }
 
-        return Doc.Group(Doc.Concat(
+        // A comment that ended its line between the condition and the THEN keeps the THEN on a line of
+        // its own. An end-of-line comment is a line suffix, so it is pushed to the end of whatever line
+        // it lands on, and with the THEN pulled up that is somewhere inside the value:
+        //
+        //     WHEN T.Kind = 1 THEN 'B' -- after condition -- after value
+        //     WHEN T.Kind = 1 THEN ( -- a comment
+        //
+        // The first is a lost comment, since the second `--` is now inside the first; the second
+        // moves again on the next pass, where the comment has the parenthesis to its left. Both are
+        // the JOIN ... ON case: where a comment's position carries meaning, it outranks the layout.
+        //
+        // Only a *deferred* comment forces this. One alone on its line before the THEN is not the
+        // condition's: the attacher gives it to the value, which would print it after the THEN, so it
+        // is hoisted in front of the keyword instead, the way an own-line comment before ON or AND is.
+        // Breaking for it without hoisting it left the THEN alone on its line, and the next pass,
+        // finding no comment before the THEN any more, pulled it back up.
+        var gapFrom = condition.LastTokenIndex + 1;
+        var gapTo = EffectiveFirstToken(clause.ThenExpression) - 1;
+        var thenIndex = FirstSignificantToken(gapFrom, gapTo);
+        var deferredBeforeThen = thenIndex >= 0
+            && CommentsIn(gapFrom, thenIndex - 1).Exists(comment => comment.EndsLine && !comment.AloneOnLine);
+
+        var whenPart = Doc.Concat(
             Keyword("WHEN"),
             SeparatorBefore(condition),
-            Print(condition),
-            Doc.Text(" "),
+            Print(condition));
+
+        // Before SeparatorBefore and Print read the value's leading comments: see HoistLeadingBefore.
+        var hoistedBeforeThen = HoistLeadingBefore(clause.ThenExpression, gapFrom, gapTo);
+        var breakBeforeThen = deferredBeforeThen || hoistedBeforeThen is not null;
+
+        var thenPart = Doc.Concat(
+            hoistedBeforeThen ?? Doc.Empty,
             Keyword("THEN"),
             SeparatorBefore(clause.ThenExpression),
-            Print(clause.ThenExpression)));
+            Print(clause.ThenExpression));
+
+        return Doc.Group(Doc.Concat(
+            whenPart,
+            breakBeforeThen
+                ? Doc.Indent(Doc.Concat(Doc.HardLine, thenPart))
+                : Doc.Concat(Doc.Text(" "), thenPart)));
     }
 }
