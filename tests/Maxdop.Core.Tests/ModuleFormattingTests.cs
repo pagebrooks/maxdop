@@ -286,6 +286,22 @@ public class ModuleFormattingTests
             StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("matched and exists (select 1 from dbo.o as o where o.id = t.id)", "WHEN MATCHED AND EXISTS (SELECT 1 FROM dbo.o AS o WHERE o.id = t.id) THEN")]
+    [InlineData("not matched by source and exists (select 1 from dbo.o as o where o.id = t.id)", "WHEN NOT MATCHED BY SOURCE AND EXISTS (SELECT 1 FROM dbo.o AS o WHERE o.id = t.id) THEN")]
+    [InlineData("matched and exists (select 1 from dbo.o as o where o.id = t.id) and s.x = 1", "WHEN MATCHED AND EXISTS (SELECT 1 FROM dbo.o AS o WHERE o.id = t.id) AND s.x = 1 THEN")]
+    [InlineData("matched and exists (select 1 from dbo.o as o where o.id = t.id) or s.x = 1", "WHEN MATCHED AND EXISTS (SELECT 1 FROM dbo.o AS o WHERE o.id = t.id) OR s.x = 1 THEN")]
+    public void MergeActionConditionStartingWithExistsPrintsItOnce(string when, string expected)
+    {
+        // An EXISTS predicate's range starts at its parenthesis, so the clause's did too, and the gap
+        // read in front of it was `WHEN MATCHED AND EXISTS`; the predicate then printed `EXISTS` again
+        // and the output no longer parsed (#63).
+        var formatted = Format($"merge dbo.tgt as t using dbo.src as s on t.id = s.id when {when} then delete;");
+
+        Assert.Contains(expected + "\n", formatted, StringComparison.Ordinal);
+        Assert.Equal(formatted, Format(formatted));
+    }
+
     [Fact]
     public void MergeOutputClauseIsShared()
     {
