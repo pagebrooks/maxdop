@@ -69,8 +69,13 @@ public class CommentPlacementFuzzTests
     /// parenthesis. The table's range runs on to the alias, so an own-line comment before the
     /// <c>)</c> belonged to the alias and printed after it, and one before an <c>AS</c> printed after
     /// the keyword.</para>
+    /// <para>2162 → 2155 when an own-line comment before a <c>THEN</c> started being hoisted in front
+    /// of it. The attacher gives that comment to the value, so it used to print after the keyword.
+    /// The fix was for a different defect: an end-of-line comment after a <c>WHEN</c> condition was
+    /// deferred into the value, which this harness cannot reach because it inserts one comment at a
+    /// time, and that defect needed two (#64), or a value that breaks (#65).</para>
     /// </remarks>
-    private const int KnownMovedSites = 2162;
+    private const int KnownMovedSites = 2155;
 
     [Fact]
     public void CommentsInsertedAtEveryTokenBoundaryKeepTheirPlace()
