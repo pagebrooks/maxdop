@@ -20,6 +20,13 @@ public class SelectFormattingTests
         return result.Output;
     }
 
+    private static string FormatTwiceAndAssertStable(string sql)
+    {
+        var once = Format(sql);
+        Assert.Equal(once, Format(once));
+        return once;
+    }
+
     // --- one query, one line, when it fits ------------------------------------------
 
     [Theory]
@@ -883,6 +890,57 @@ public class SelectFormattingTests
             ) AS d
             """,
             Format("select d.a from (select a from u) as d", maxWidth: 30));
+    }
+
+    // --- comments around a derived table's closing parenthesis ------------------------
+
+    [Theory]
+    [InlineData(") d")]
+    [InlineData(") AS d")]
+    [InlineData(") d (a)")]
+    public void OwnLineCommentBeforeADerivedTablesClosingParenthesisStaysInside(string tail)
+    {
+        // The derived table's range runs on to the alias, so the attacher gave the comment to the
+        // alias, which printed it after the parenthesis. Without AS it then moved back inside on the
+        // next pass (#66).
+        Assert.Equal(
+            $"""
+            SELECT d.a
+            FROM (
+                SELECT a FROM u
+                -- a comment
+            {tail}
+            """,
+            FormatTwiceAndAssertStable($"select d.a from (\n select a from u\n -- a comment\n {tail.ToLowerInvariant()}"));
+    }
+
+    [Fact]
+    public void OwnLineCommentsBeforeTheParenthesisKeepTheirOrderAfterAnEndOfLineOne()
+    {
+        Assert.Equal(
+            """
+            SELECT d.a
+            FROM (
+                SELECT a FROM u -- end of line
+                -- one
+                -- two
+            ) d
+            """,
+            FormatTwiceAndAssertStable("select d.a from (\n select a from u -- end of line\n -- one\n -- two\n ) d"));
+    }
+
+    [Theory]
+    [InlineData("select d.a from (select a from u)\n -- before alias\n d", "-- before alias\nd")]
+    [InlineData("select d.a from (select a from u)\n -- before as\n as d", "-- before as\nAS d")]
+    [InlineData("select d.a from (select a from u) as\n -- after as\n d", ") AS\n-- after as\nd")]
+    public void OwnLineCommentAfterADerivedTablesClosingParenthesisKeepsItsSide(string sql, string expectedTail)
+    {
+        // Printed after a plain space, the first climbed onto the parenthesis's line, `) -- c`, and on
+        // the next pass belonged to the query and moved inside.
+        var formatted = FormatTwiceAndAssertStable(sql);
+
+        Assert.EndsWith(expectedTail, formatted, StringComparison.Ordinal);
+        Assert.Contains("SELECT a FROM u\n)", formatted, StringComparison.Ordinal);
     }
 
     // --- set operations and CTEs ----------------------------------------------------
