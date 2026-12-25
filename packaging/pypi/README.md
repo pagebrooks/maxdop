@@ -40,7 +40,7 @@ repos:
         name: maxdop
         entry: maxdop --write
         language: python
-        additional_dependencies: [maxdop==0.2.0]
+        additional_dependencies: [maxdop==0.2.1]
         types: [sql]
 ```
 

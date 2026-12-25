@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.1
+
+No change to formatting for files 0.2.0 already formatted. A file formatted by 0.2.0 comes out
+exactly the same, apart from one rare `MERGE` shape described in the release notes.
+
+- Bundles maxdop 0.2.1, which fixes four comment and MERGE bugs:
+  - A `CASE` with a comment after a `WHEN` condition and another after its `THEN` value now formats.
+    Format used to refuse the file and leave it unchanged.
+  - A comment after a `WHEN` condition, or before a derived table's closing parenthesis, stays where
+    you wrote it. Formatting the result again no longer moves it a second time.
+  - `MERGE … WHEN MATCHED AND EXISTS (…)` now formats. Format used to refuse the file and leave it
+    unchanged.
+- Build tooling only: `parse5` and `semver`, which the packaging tools depend on, move past two
+  security advisories. The extension's own code is unchanged.
+
 ## 0.2.0
 
 No change to formatting for existing files. A file formatted by 0.1.4 comes out exactly the same.
